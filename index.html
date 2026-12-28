@@ -2,11 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 휴대전화와 태블릿에서 화면 너비에 맞춰 보이게 한다. 이 줄이 없으면 컴퓨터 화면을 줄여 놓은 것처럼 작게 보인다. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_top">
 <title>한국어 말소리 듣기 실험</title>
 <style>
   :root { --ink:#1c2430; --sub:#5b6675; --line:#d5dbe3; --bg:#f6f7f9; --card:#ffffff; --accent:#1f5fa8; --accent-ink:#ffffff; --warn:#a33a2a; }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   html, body { margin:0; padding:0; background:var(--bg); color:var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
     font-size:17px; line-height:1.6; }
@@ -24,7 +27,7 @@
   .check { display:flex; gap:10px; align-items:flex-start; margin:16px 0; font-weight:400; }
   .check input { width:22px; height:22px; margin-top:3px; flex:none; }
   .consent { border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:var(--bg); font-size:.93rem; max-height:240px; overflow:auto; }
-  button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); background:#fff; color:var(--ink); padding:12px 16px; }
+  button { font:inherit; cursor:pointer; touch-action:manipulation; border-radius:10px; border:1px solid var(--line); background:#fff; color:var(--ink); padding:12px 16px; }
   button:disabled { opacity:.45; cursor:default; }
   button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; width:100%; margin-top:16px; padding:14px 16px; }
   .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:12px 0; }
