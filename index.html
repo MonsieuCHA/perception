@@ -39,6 +39,7 @@
   .scale button { font-size:1.3rem; padding:18px 4px; }
   .ends { display:flex; justify-content:space-between; color:var(--sub); font-size:.85rem; margin-top:6px; }
   button.picked { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  #b-next { margin-top:26px; }
   .resume { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:22px 0 6px; background:var(--bg); font-size:.95rem; }
   .resume summary { cursor:pointer; color:var(--sub); }
   .resume p { margin:10px 0 4px; }
@@ -154,6 +155,7 @@
     <p>1. 화면 가운데 + 표시가 나온 뒤 소리가 <strong>한 번</strong> 나옵니다. 다시 들을 수 없습니다.</p>
     <p>2. 들린 소리와 가장 가까운 글자를 화면에 나온 것 가운데 하나 고릅니다.</p>
     <p>3. 이어서 그 소리가 고르신 소리의 얼마나 좋은 예인지 1점(매우 나쁜 예)부터 <span class="scale-max">5</span>점(매우 좋은 예)까지로 답합니다.</p>
+    <p>4. 두 가지를 모두 답한 뒤 <strong>다음</strong>을 누르면 다음 소리로 넘어갑니다. 다음을 누르기 전까지는 답을 바꿀 수 있습니다. 넘어간 뒤에는 바꿀 수 없습니다.</p>
     <p>정답은 알려 드리지 않습니다. 너무 오래 고민하지 말고 들리는 대로 답해 주십시오.</p>
     <p>중간에 그만두시더라도 이 기기에서 같은 주소로 다시 들어오면 멈춘 곳부터 이어서 할 수 있습니다. <span id="keep-note"></span></p>
     <p id="instr-note" class="sub"></p>
@@ -177,6 +179,7 @@
       <div id="scale" class="scale"></div>
       <div class="ends"><span>매우 나쁜 예</span><span>매우 좋은 예</span></div>
     </div>
+    <button class="primary hide" id="b-next" disabled>다음</button>
   </section>
 
   <section id="s-end" class="screen">
@@ -432,27 +435,16 @@
   }
 
   /* ---------- 시행 ---------- */
-  function waitClick(container) {
-    return new Promise(function (resolve) {
-      function h(e) {
-        var b = e.target.closest('button');
-        if (!b || b.disabled) return;
-        container.removeEventListener('click', h);
-        resolve({ button: b, time: performance.now() });
-      }
-      container.addEventListener('click', h);
-    });
-  }
-
   function runTrial(t, meta) {
     var info = parse(t.file), syl = setup.syllables[info.syl], opts = optionsFor(info.syl);
-    var choices = $('choices'), goodWrap = $('good-wrap'), scale = $('scale');
+    var choices = $('choices'), goodWrap = $('good-wrap'), scale = $('scale'), nextBtn = $('b-next');
     var sbtn = scale.querySelectorAll('button'), i;
 
     var no = meta.offset + meta.index + 1;   // 파트 안에서 몇 번째 시행인지 (이어서 한 경우 앞에서 한 것 포함)
     $('progress').textContent = meta.label + ' · ' + no + ' / ' + meta.total;
     $('prompt').textContent = '';
     choices.classList.add('hide'); goodWrap.classList.add('hide');
+    nextBtn.classList.add('hide'); nextBtn.disabled = true;
     // 선택지 버튼은 시행마다 새로 만든다. (본 실험 3개, 예비 실험 2개)
     choices.innerHTML = '';
     choices.style.gridTemplateColumns = 'repeat(' + opts.length + ',1fr)';
@@ -465,45 +457,90 @@
     for (i = 0; i < sbtn.length; i++) { sbtn[i].classList.remove('picked'); sbtn[i].disabled = true; }
     $('fix').classList.remove('hide');
 
-    var st, pick, rtId;
     return sleep(FIX_MS).then(function () {
       $('fix').classList.add('hide');
       $('prompt').textContent = '어떤 소리로 들립니까?';
       choices.classList.remove('hide');
-      st = play(t.file);
+      var st = play(t.file);
       for (var k = 0; k < cbtn.length; k++) cbtn[k].disabled = false;
-      return waitClick(choices);
-    }).then(function (c) {
-      pick = opts[Number(c.button.getAttribute('data-i'))];
-      rtId = Math.round(c.time - st.t0);
-      c.button.classList.add('picked');
-      for (var k = 0; k < cbtn.length; k++) cbtn[k].disabled = true;
-      $('prompt').textContent = '고르신 소리의 얼마나 좋은 예입니까?';
-      goodWrap.classList.remove('hide');
-      var tPick = c.time;
-      return sleep(150).then(function () {
-        for (var k = 0; k < sbtn.length; k++) sbtn[k].disabled = false;
-        return waitClick(scale);
-      }).then(function (g) {
-        g.button.classList.add('picked');
-        for (var k = 0; k < sbtn.length; k++) sbtn[k].disabled = true;
-        queue.push({
-          key: [pid, meta.phase, meta.block, no].join('_') + (session > 1 ? '_s' + session : ''),
-          phase: meta.phase, block: meta.block, speaker: info.speaker, trial: no,
-          file: t.file, syllable: info.syl, position: syl.pos, place: syl.place, target: syl.cat,
-          token: info.token, rep: t.rep,
-          resp_syllable: pick.code, resp_category: pick.cat, correct: pick.cat === syl.cat ? 1 : 0,
-          goodness: Number(g.button.getAttribute('data-v')),
-          rt_id_ms: rtId, rt_good_ms: Math.round(g.time - tPick), stim_ms: st.dur,
-          client_time: new Date().toISOString(), session: session
-        });
-        persistQueue();
-        rememberPid(pid);          // 기기에 적어 둔 마지막 활동 시각을 새로 고침
-        flush();
-        return sleep(250);
+
+      // 음절과 적합도는 '다음'을 누르기 전까지 바꿀 수 있다. 소리는 다시 나오지 않는다.
+      // 기록: 마지막에 고른 답(resp_syllable, goodness)과 함께 처음 고른 답, 바꾼 횟수를 남긴다.
+      return new Promise(function (resolve) {
+        var pick = null, first = null, tFirst = 0, nId = 0;
+        var good = 0, goodFirst = 0, tGoodFirst = 0, nGood = 0, ended = false;
+
+        function mark(list, on) {
+          for (var k = 0; k < list.length; k++) list[k].classList.toggle('picked', list[k] === on);
+        }
+        function onChoice(e) {
+          var b = e.target.closest('button');
+          if (ended || !b || b.disabled) return;
+          var o = opts[Number(b.getAttribute('data-i'))];
+          if (pick && o.code === pick.code) return;
+          if (!pick) {
+            first = o; tFirst = performance.now();
+            $('prompt').textContent = '고르신 소리의 얼마나 좋은 예입니까?';
+            goodWrap.classList.remove('hide');
+            nextBtn.classList.remove('hide');
+            setTimeout(function () {
+              if (ended) return;
+              for (var k = 0; k < sbtn.length; k++) sbtn[k].disabled = false;
+            }, 150);
+          } else {
+            // 음절을 바꾸면 적합도는 새로 고른 음절을 기준으로 다시 답한다.
+            nId++;
+            good = 0; mark(sbtn, null);
+            nextBtn.disabled = true;
+          }
+          pick = o;
+          mark(cbtn, b);
+        }
+        function onScale(e) {
+          var b = e.target.closest('button');
+          if (ended || !pick || !b || b.disabled) return;
+          var v = Number(b.getAttribute('data-v'));
+          if (v === good) return;
+          if (!goodFirst) { goodFirst = v; tGoodFirst = performance.now(); }
+          else nGood++;
+          good = v;
+          mark(sbtn, b);
+          nextBtn.disabled = false;
+        }
+        function onNext() {
+          if (ended || !pick || !good) return;
+          ended = true;
+          var tNext = performance.now(), k;
+          choices.removeEventListener('click', onChoice);
+          scale.removeEventListener('click', onScale);
+          nextBtn.removeEventListener('click', onNext);
+          for (k = 0; k < cbtn.length; k++) cbtn[k].disabled = true;
+          for (k = 0; k < sbtn.length; k++) sbtn[k].disabled = true;
+          nextBtn.disabled = true;
+          queue.push({
+            key: [pid, meta.phase, meta.block, no].join('_') + (session > 1 ? '_s' + session : ''),
+            phase: meta.phase, block: meta.block, speaker: info.speaker, trial: no,
+            file: t.file, syllable: info.syl, position: syl.pos, place: syl.place, target: syl.cat,
+            token: info.token, rep: t.rep,
+            resp_syllable: pick.code, resp_category: pick.cat, correct: pick.cat === syl.cat ? 1 : 0,
+            goodness: good,
+            // 응답 시간은 처음 누른 때를 기준으로 한다.
+            rt_id_ms: Math.round(tFirst - st.t0), rt_good_ms: Math.round(tGoodFirst - tFirst), stim_ms: st.dur,
+            client_time: new Date().toISOString(), session: session,
+            resp_first: first.code, good_first: goodFirst, n_change_id: nId, n_change_good: nGood,
+            rt_total_ms: Math.round(tNext - st.t0)
+          });
+          persistQueue();
+          rememberPid(pid);          // 기기에 적어 둔 마지막 활동 시각을 새로 고침
+          flush();
+          resolve();
+        }
+        choices.addEventListener('click', onChoice);
+        scale.addEventListener('click', onScale);
+        nextBtn.addEventListener('click', onNext);
       });
     }).then(function () {
-      choices.classList.add('hide'); goodWrap.classList.add('hide');
+      choices.classList.add('hide'); goodWrap.classList.add('hide'); nextBtn.classList.add('hide');
       $('prompt').textContent = '';
       return sleep(ITI_MS);
     });
