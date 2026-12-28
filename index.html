@@ -40,6 +40,7 @@
   .ends { display:flex; justify-content:space-between; color:var(--sub); font-size:.85rem; margin-top:6px; }
   button.picked { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
   #b-next { margin-top:26px; }
+  #save-state { font-size:.8rem; text-align:left; min-height:1.2em; }
   .resume { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:22px 0 6px; background:var(--bg); font-size:.95rem; }
   .resume summary { cursor:pointer; color:var(--sub); }
   .resume p { margin:10px 0 4px; }
@@ -172,6 +173,7 @@
 
   <section id="s-trial" class="screen">
     <div id="progress"></div>
+    <div id="save-state" class="sub warn" role="status"></div>
     <div id="fix">+</div>
     <div id="prompt"></div>
     <div id="choices" class="choices hide"></div>
@@ -418,10 +420,17 @@
     sending = run('saveTrials', pid, batch).then(function () {
       queue.splice(0, batch.length);
       persistQueue();
+      saveNote('');
       return true;
-    }).catch(function () { return false; }).then(function (ok) { sending = null; return ok; });
+    }).catch(function (e) {
+      // 저장이 되지 않으면 응답은 기기에 남겨 두고 다음에 다시 보낸다. 까닭을 화면 위쪽에 작게 보인다.
+      saveNote('응답 ' + queue.length + '개가 아직 저장되지 않았습니다. 계속하시면 다시 저장을 시도합니다.' +
+        (e && e.message ? ' (' + e.message + ')' : ''));
+      return false;
+    }).then(function (ok) { sending = null; return ok; });
     return sending;
   }
+  function saveNote(msg) { var el = $('save-state'); if (el) el.textContent = msg; }
   function flushAll() {
     var tries = 0;
     function step() {
