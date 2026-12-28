@@ -137,7 +137,7 @@
     <p>이 기기에 이전에 하던 실험이 저장되어 있습니다. 멈춘 곳부터 이어서 할 수 있습니다.</p>
     <p id="auto-err" class="warn" role="alert"></p>
     <button class="primary" id="b-auto">이어서 하기</button>
-    <p id="restart-warn" class="warn gone" style="margin-top:16px">처음부터 다시 하면 지금까지 입력하신 정보와 응답이 모두 삭제됩니다. 삭제한 뒤에는 되돌릴 수 없습니다.</p>
+    <p id="restart-warn" class="warn gone" style="margin-top:16px">처음부터 다시 하면 지금까지 하신 것은 이어서 할 수 없고, 설문부터 새로 시작합니다. 이전 응답은 분석에 쓰이지 않습니다. 되돌릴 수 없습니다.</p>
     <button id="b-restart" style="width:100%;margin-top:10px">처음부터 다시</button>
   </section>
 
@@ -812,10 +812,10 @@
     buttons.forEach(function (b) { b.disabled = true; });
     var result = null;
     run('resume', rp, rn, rt, rc || '').then(function (res) {
-      if (res.gone) {            // 기간이 지나 서버에서 자료가 지워진 참가자
+      if (res.gone) {            // 기간이 지나 서버에서 자료가 그만둔 사람의 탭으로 옮겨진 참가자
         forgetLocal();
         buttons.forEach(function (b) { b.disabled = false; });
-        $('intro-note').textContent = '이전에 하시던 기록은 기간이 지나 삭제되었습니다. 처음부터 다시 참여해 주십시오.';
+        $('intro-note').textContent = '이전에 하시던 기록은 기간이 지나 이어서 할 수 없습니다. 처음부터 다시 참여해 주십시오.';
         show('s-intro');
         throw { handled: true };
       }
@@ -866,12 +866,12 @@
     try { localStorage.removeItem(QUEUE_KEY); } catch (e) {}
   }
 
-  // 처음부터 다시: 한 번 누르면 경고를 보이고, 한 번 더 누르면 서버의 자료를 지운 뒤 처음 화면으로 간다.
+  // 처음부터 다시: 한 번 누르면 경고를 보이고, 한 번 더 누르면 서버에서 이 참가자의 자료를 그만둔 사람의 탭으로 옮긴 뒤 처음 화면으로 간다.
   function onRestart(saved) {
     var btn = $('b-restart'), err = $('auto-err');
     if (!btn.getAttribute('data-armed')) {
       btn.setAttribute('data-armed', '1');
-      btn.textContent = '삭제하고 처음부터 다시';
+      btn.textContent = '그만두고 처음부터 다시';
       $('restart-warn').classList.remove('gone');
       return;
     }
@@ -882,7 +882,7 @@
       show('s-intro');
     }, function (e) {
       btn.disabled = false; $('b-auto').disabled = false;
-      err.textContent = '삭제하지 못했습니다. 인터넷 연결을 확인하신 뒤 다시 눌러 주십시오.' + (e && e.message ? ' (' + e.message + ')' : '');
+      err.textContent = '처리하지 못했습니다. 인터넷 연결을 확인하신 뒤 다시 눌러 주십시오.' + (e && e.message ? ' (' + e.message + ')' : '');
     });
   }
 
@@ -908,13 +908,13 @@
     // 같은 기기로 다시 들어온 경우: 아무것도 적지 않고 바로 이어서 할 수 있는 화면을 먼저 보여 준다.
     var hours = Number(s.resumeHours) || 0;
     if (hours > 0) {
-      $('keep-note').textContent = '다만 ' + (hours % 24 === 0 ? (hours / 24) + '일' : hours + '시간') + ' 안에 이어서 하지 않으면 입력하신 정보와 응답은 삭제됩니다.';
+      $('keep-note').textContent = '다만 ' + (hours % 24 === 0 ? (hours / 24) + '일' : hours + '시간') + ' 안에 이어서 하지 않으면 이어서 할 수 없고, 처음부터 다시 하셔야 합니다.';
     }
     var saved = recallSaved();
-    // 기간이 지난 기록은 이어서 하지 않는다 (서버의 자료도 같은 기준으로 지워진다).
+    // 기간이 지난 기록은 이어서 하지 않는다 (서버의 자료도 같은 기준으로 옮겨진다).
     if (saved && hours > 0 && Date.now() - Number(saved.saved || 0) > hours * 3600000) {
       forgetLocal(); saved = null;
-      $('intro-note').textContent = '이전에 하시던 기록은 기간이 지나 삭제되었습니다. 처음부터 다시 참여해 주십시오.';
+      $('intro-note').textContent = '이전에 하시던 기록은 기간이 지나 이어서 할 수 없습니다. 처음부터 다시 참여해 주십시오.';
     }
     if (saved) {
       $('b-auto').onclick = function () { doResume(saved.pid, '', saved.token, $('auto-err'), [$('b-auto'), $('b-restart')]); };
